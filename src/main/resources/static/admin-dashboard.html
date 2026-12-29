@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<!--
+Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+Click nbfs://nbhost/SystemFileSystem/Templates/Other/html.html to edit this template
+-->
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Event Management</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1>Event Management - Admin</h1>
+            <div class="nav-right">
+                <span id="username-display"></span>
+                <button onclick="logout()" class="btn btn-secondary">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="admin-container">
+        <aside class="sidebar">
+            <ul>
+                <li><a href="#" onclick="showTab('events')" class="sidebar-link active" data-tab="events">Manage Events</a></li>
+                <li><a href="#" onclick="showTab('users')" class="sidebar-link" data-tab="users">Manage Users</a></li>
+                <li><a href="#" onclick="showTab('reports')" class="sidebar-link" data-tab="reports">Reports</a></li>
+                <li><a href="#" onclick="showTab('approvals')" class="sidebar-link" data-tab="approvals">Pending Approvals</a></li>
+            </ul>
+        </aside>
+
+        <main class="admin-content">
+            <!-- Events Tab -->
+            <div id="events-tab" class="tab active">
+                <div class="page-header">
+                    <h2>Manage Events</h2>
+                    <button onclick="openCreateEventModal()" class="btn btn-primary">+ Create Event</button>
+                </div>
+                <div id="eventsContainer" class="events-table-container">
+                    <div class="loading">Loading events...</div>
+                </div>
+            </div>
+
+            <!-- Users Tab -->
+            <div id="users-tab" class="tab">
+                <div class="page-header">
+                    <h2>Manage Users</h2>
+                </div>
+                <div id="usersContainer" class="users-table-container">
+                    <div class="loading">Loading users...</div>
+                </div>
+            </div>
+
+        <!-- Reports Tab -->
+    <div id="reports-tab" class="tab">
+    <div class="page-header">
+        <h2>Reports & Analytics</h2>
+    </div>
+
+    <div id="reportsContainer" class="reports-container">
+        <div class="stat-box">
+            <h3>Total Events</h3>
+            <p id="totalEvents">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Total Users</h3>
+            <p id="totalUsers">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Total Registrations</h3>
+            <p id="totalRegistrations">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Most Popular Event</h3>
+            <p id="mostPopularEvent">N/A</p>
+        </div>
+        <div class="stat-box">
+            <h3>Full Events</h3>
+            <p id="fullEvents">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Average Registrations</h3>
+            <p id="avgRegistrations">0</p>
+        </div>
+        <div class="stat-box">
+            <h3>Upcoming Events</h3>
+            <p id="upcomingEvents">0</p>
+        </div>
+    </div>
+
+    <div style="margin-top: 30px;">
+        <h3>Event Booking Summary</h3>
+        <div id="eventReportTable" class="events-table-container"></div>
+    </div>
+</div>
+        
+        <div id="approvals-tab" class="tab">
+    <div class="page-header">
+        <h2>Pending Event Approvals</h2>
+    </div>
+    <div id="approvalsContainer" class="events-table-container">
+        <div class="loading">Loading pending requests...</div>
+    </div>
+</div>
+        </main>
+    </div>
+
+    <!-- Create/Edit Event Modal -->
+    <div id="eventModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeEventModal()">&times;</span>
+            <h2 id="eventModalTitle">Create Event</h2>
+            <form id="eventForm">
+                <div class="form-group">
+                    <label for="eventTitle">Title:</label>
+                    <input type="text" id="eventTitle" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventType">Type:</label>
+                    <input type="text" id="eventType" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventDate">Date:</label>
+                    <input type="date" id="eventDate" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventVenue">Venue:</label>
+                    <input type="text" id="eventVenue" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventCost">Cost ($):</label>
+                    <input type="number" id="eventCost" step="0.01" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventMaxParticipants">Max Participants:</label>
+                    <input type="number" id="eventMaxParticipants" required>
+                </div>
+                <div class="form-group">
+                    <label for="eventDescription">Description:</label>
+                    <textarea id="eventDescription"></textarea>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Event</button>
+            </form>
+        </div>
+    </div>
+    
+    <div id="approvalModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeApprovalModal()">&times;</span>
+        <h2 id="approvalModalTitle">Review Event Request</h2>
+        <div id="approvalModalBody"></div>
+        <div style="margin-top:20px;">
+            <button id="approveBtn" class="btn btn-success" type="button">Approve</button>
+            <button id="rejectBtn" class="btn btn-danger" type="button">Reject</button>
+        </div>
+    </div>
+</div>
+
+    <script src="api-client.js"></script>
+    <script>
+        const API_BASE_URL = '';
+        let client;
+        let events = [];
+        let users = [];
+        let editingEventId = null;
+        let pendingEvents = [];
+        let selectedApprovalEventId = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = localStorage.getItem('token');
+            const username = localStorage.getItem('username');
+            const role = localStorage.getItem('role');
+
+            if (!token || role !== 'ADMIN') {
+                window.location.href = 'index.html';
+                return;
+            }
+
+            document.getElementById('username-display').textContent = `Admin: ${username}`;
+            
+            client = new EventApiClient({ baseUrl: API_BASE_URL });
+            loadAllData();
+
+            document.getElementById('eventForm').addEventListener('submit', saveEvent);
+        });
+
+        async function loadAllData() {
+            try {
+                events = await client.getAllEventsForAdmin();
+                loadUsers();
+                updateReports();
+                displayEvents();
+            } catch (error) {
+                console.error('Error loading data:', error);
+            }
+        }
+
+    function displayEvents() {
+    const container = document.getElementById('eventsContainer');
+
+    if (events.length === 0) {
+        container.innerHTML = '<div class="no-data">No events</div>';
+        return;
+    }
+
+    container.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Venue</th>
+                    <th>Cost</th>
+                    <th>Registrations</th>
+                    <th>Registered Users</th>
+                    <th>Weather</th>
+                    <th>Rating</th>
+                    <th>Rating Details</th>
+                    <th>Geo Info</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${events.map(event => `
+                    <tr>
+                        <td>${event.title}</td>
+                        <td>${event.type}</td>
+                        <td>${event.date}</td>
+                        <td>${event.venue}</td>
+                        <td>£${event.cost}</td>
+                        <td>${event.registeredParticipants || 0}/${event.maxParticipants}</td>
+                        <td>
+                            ${event.registeredUsernames && event.registeredUsernames.length > 0
+                                ? `<button class="btn btn-small" onclick='showRegisteredUsers(${JSON.stringify(event.title)}, ${JSON.stringify(event.registeredUsernames)})'>View Users (${event.registeredUsernames.length})</button>`
+                                : 'No registrations'}
+                        </td>
+                        <td>
+                            ${event.weatherDescription || 'N/A'}
+                            ${event.temperature !== null && event.temperature !== undefined ? ' (' + event.temperature + ' °C)' : ''}
+                        </td>
+                        <td>
+                            ${event.averageRating && event.averageRating > 0
+                                ? event.averageRating.toFixed(1) + ' / 5 (' + (event.ratingCount || 0) + ')'
+                                : 'No ratings'}
+                        </td>
+                        <td>
+                            ${(event.ratingCount || 0) > 0
+                                ? `<button class="btn btn-small" onclick='showRatings(${JSON.stringify(event.id)}, ${JSON.stringify(event.title)})'>View Ratings</button>`
+                                : 'No details'}
+                        </td>
+                        <td>
+                            ${event.geoName || 'N/A'}${event.geoCountry ? ', ' + event.geoCountry : ''}
+                            <br>
+                            ${event.geoLat !== null && event.geoLng !== null ? '(' + event.geoLat + ', ' + event.geoLng + ')' : ''}
+                            <br>
+                            ${event.geoLat !== null && event.geoLng !== null
+                                ? `<button class="btn btn-small" onclick="viewMap(${event.geoLat}, ${event.geoLng})">View Map</button>`
+                                : ''}
+                        </td>
+                        <td>
+                            <button onclick="editEvent('${event.id}')" class="btn btn-small">Edit</button>
+                            <button onclick="deleteEvent('${event.id}')" class="btn btn-small btn-danger">Delete</button>
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+async function showRatings(eventId, eventTitle) {
+    try {
+        const ratings = await client.getRatingsForEvent(eventId);
+
+        if (!ratings || ratings.length === 0) {
+            alert(`No ratings found for ${eventTitle}`);
+            return;
+        }
+
+        const message = ratings.map(r =>
+            `User: ${r.username}\nRating: ${r.rating}/5\nComment: ${r.comment || 'No comment'}\nDate: ${r.ratedAt}`
+        ).join('\n\n-----------------\n\n');
+
+        alert(`Ratings for ${eventTitle}\n\n${message}`);
+    } catch (error) {
+        alert('Failed to load ratings: ' + error.message);
+    }
+}
+
+function showRegisteredUsers(eventTitle, usernames) {
+    alert(`Registered users for ${eventTitle}:\n\n` + usernames.join('\n'));
+}
+
+    async function loadUsers() {
+    const container = document.getElementById('usersContainer');
+
+    try {
+        const response = await fetch(`${API_BASE_URL}/api/admin/users`, {
+            headers: {
+                'Authorization': `Bearer ${localStorage.getItem('token') || ''}`,
+                'Content-Type': 'application/json'
+            }
+        });
+
+        if (!response.ok) {
+            const text = await response.text();
+            container.innerHTML = `<div class="error">Failed to load users: HTTP ${response.status}<br>${text}</div>`;
+            return;
+        }
+
+        users = await response.json();
+        displayUsers();
+    } catch (error) {
+        container.innerHTML = `<div class="error">Failed to load users: ${error.message}</div>`;
+        console.error('Error loading users:', error);
+    }
+}
+
+        function displayUsers() {
+            const container = document.getElementById('usersContainer');
+            
+            if (users.length === 0) {
+                container.innerHTML = '<div class="no-data">No users</div>';
+                return;
+            }
+
+            container.innerHTML = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${users.map(user => `
+                            <tr>
+                                <td>${user.username}</td>
+                                <td>${user.email}</td>
+                                <td>${user.role}</td>
+                                <td>
+                                    <button onclick="deleteUser('${user.id}')" class="btn btn-small btn-danger">Delete</button>
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+        updateReports();
+
+    function updateReports() {
+    let totalRegistrations = 0;
+    let fullEventsCount = 0;
+    let upcomingEventsCount = 0;
+    let mostPopular = null;
+
+    const today = new Date().toISOString().split('T')[0];
+
+    events.forEach(event => {
+        const regCount = event.registeredParticipants || 0;
+        totalRegistrations += regCount;
+
+        if (regCount >= event.maxParticipants) {
+            fullEventsCount++;
+        }
+
+        if (event.date >= today) {
+            upcomingEventsCount++;
+        }
+
+        if (!mostPopular || regCount > (mostPopular.registeredParticipants || 0)) {
+            mostPopular = event;
+        }
+    });
+
+    const avgRegistrations = events.length > 0
+        ? (totalRegistrations / events.length).toFixed(1)
+        : 0;
+
+    document.getElementById('totalEvents').textContent = events.length;
+    document.getElementById('totalUsers').textContent = users.length;
+    document.getElementById('totalRegistrations').textContent = totalRegistrations;
+    document.getElementById('mostPopularEvent').textContent = mostPopular ? mostPopular.title : 'N/A';
+    document.getElementById('fullEvents').textContent = fullEventsCount;
+    document.getElementById('avgRegistrations').textContent = avgRegistrations;
+    document.getElementById('upcomingEvents').textContent = upcomingEventsCount;
+
+    renderEventReportTable();
+}
+
+    function renderEventReportTable() {
+    const container = document.getElementById('eventReportTable');
+
+    if (!events || events.length === 0) {
+        container.innerHTML = '<div class="no-data">No report data available</div>';
+        return;
+    }
+
+    container.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Event</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Venue</th>
+                    <th>Registrations</th>
+                    <th>Status</th>
+                    <th>Registered Users</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${events.map(event => {
+                    const regCount = event.registeredParticipants || 0;
+                    const status = regCount >= event.maxParticipants ? 'Full' : 'Open';
+
+                    return `
+                        <tr>
+                            <td>${event.title}</td>
+                            <td>${event.type}</td>
+                            <td>${event.date}</td>
+                            <td>${event.venue}</td>
+                            <td>${regCount}/${event.maxParticipants}</td>
+                            <td>${status}</td>
+                            <td>
+                                ${event.registeredUsernames && event.registeredUsernames.length > 0
+                                    ? event.registeredUsernames.join(', ')
+                                    : 'No registrations'}
+                            </td>
+                        </tr>
+                    `;
+                }).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+        async function saveEvent(e) {
+            e.preventDefault();
+
+            const eventData = {
+                publisherId: localStorage.getItem('username'),
+                title: document.getElementById('eventTitle').value,
+                type: document.getElementById('eventType').value,
+                date: document.getElementById('eventDate').value,
+                venue: document.getElementById('eventVenue').value,
+                cost: parseFloat(document.getElementById('eventCost').value),
+                maxParticipants: parseInt(document.getElementById('eventMaxParticipants').value),
+                description: document.getElementById('eventDescription').value
+            };
+
+            try {
+                if (editingEventId) {
+                    await client.updateEvent(editingEventId, eventData);
+                    alert('Event updated successfully!');
+                } else {
+                    await client.createEvent(eventData);
+                    alert('Event created successfully!');
+                }
+                closeEventModal();
+                loadAllData();
+            } catch (error) {
+                alert('Error saving event: ' + error.message);
+            }
+        }
+
+        function openCreateEventModal() {
+            editingEventId = null;
+            document.getElementById('eventModalTitle').textContent = 'Create Event';
+            document.getElementById('eventForm').reset();
+            document.getElementById('eventModal').style.display = 'block';
+        }
+        
+        function closeEventModal() {
+            document.getElementById('eventModal').style.display = 'none';
+        }
+
+        async function editEvent(id) {
+            editingEventId = id;
+            const event = events.find(e => e.id === id);
+            if (event) {
+                document.getElementById('eventModalTitle').textContent = 'Edit Event';
+                document.getElementById('eventTitle').value = event.title;
+                document.getElementById('eventType').value = event.type;
+                document.getElementById('eventDate').value = event.date?.split('/').reverse().join('-') || event.date;
+                document.getElementById('eventVenue').value = event.venue;
+                document.getElementById('eventCost').value = event.cost;
+                document.getElementById('eventMaxParticipants').value = event.maxParticipants;
+                document.getElementById('eventDescription').value = event.description || '';
+                document.getElementById('eventModal').style.display = 'flex';
+            }
+        }
+
+        async function deleteEvent(id) {
+            if (confirm('Delete this event?')) {
+                try {
+                    await client.deleteEvent(id);
+                    alert('Event deleted!');
+                    loadAllData();
+                } catch (error) {
+                    alert('Error deleting event: ' + error.message);
+                }
+            }
+        }
+
+        async function deleteUser(id) {
+            if (confirm('Delete this user?')) {
+                try {
+                    const response = await fetch(`${API_BASE_URL}/api/admin/users/${id}`, {
+                        method: 'DELETE',
+                        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+                    });
+                    if (response.ok) {
+                        alert('User deleted!');
+                        loadAllData();
+                    }
+                } catch (error) {
+                    alert('Error deleting user');
+                }
+            }
+        }
+
+        function closeEventModal() {
+            document.getElementById('eventModal').style.display = 'none';
+        }
+
+        function showTab(tabName) {
+        document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+        document.getElementById(tabName + '-tab').classList.add('active');
+
+        document.querySelectorAll('.sidebar-link').forEach(link => link.classList.remove('active'));
+        document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+
+        if (tabName === 'users') {
+            loadUsers();
+        } else if (tabName === 'reports') {
+            updateReports();
+        } else if (tabName === 'approvals') {
+            loadPendingEvents();
+        }
+    }
+        
+        function viewMap(lat, lng) {
+        if (lat === null || lng === null || lat === undefined || lng === undefined) {
+        alert("Location not available");
+        return;
+        }
+
+        const mapUrl = `https://www.google.com/maps?q=${lat},${lng}`;
+        window.open(mapUrl, "_blank");
+        }
+        
+        async function loadApprovals(){
+
+    const res = await fetch("/api/events/pending");
+    const list = await res.json();
+
+    let html = "";
+
+    list.forEach(e=>{
+        html += `
+            <div class="event-card">
+                <h3>${e.title}</h3>
+                <p>${e.publisherId}</p>
+
+                <button onclick="approve('${e.id}')">Approve</button>
+                <button onclick="reject('${e.id}')">Reject</button>
+            </div>
+        `;
+    });
+
+    document.getElementById("approvalContainer").innerHTML = html;
+}
+
+async function approve(id){
+    const comment = prompt("Comment");
+    await fetch("/api/events/"+id+"/approve",{
+        method:"PUT",
+        headers:{ "Content-Type":"application/json"},
+        body: JSON.stringify({comment})
+    });
+    loadApprovals();
+    loadAllData();
+}
+
+async function reject(id){
+    const comment = prompt("Reason");
+    await fetch("/api/events/"+id+"/reject",{
+        method:"PUT",
+        headers:{ "Content-Type":"application/json"},
+        body: JSON.stringify({comment})
+    });
+    loadApprovals();
+    LoadAllData();
+}
+
+async function loadPendingEvents() {
+    const container = document.getElementById('approvalsContainer');
+
+    try {
+        pendingEvents = await client.getPendingEvents();
+
+        if (!pendingEvents || pendingEvents.length === 0) {
+            container.innerHTML = '<div class="no-data">No pending event requests</div>';
+            return;
+        }
+
+        container.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Publisher</th>
+                        <th>Type</th>
+                        <th>Date</th>
+                        <th>Venue</th>
+                        <th>Cost</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${pendingEvents.map(event => `
+                        <tr>
+                            <td>${event.title}</td>
+                            <td>${event.publisherId}</td>
+                            <td>${event.type}</td>
+                            <td>${event.date}</td>
+                            <td>${event.venue}</td>
+                            <td>£${event.cost}</td>
+                            <td>
+                                <button class="btn btn-small" onclick="openApprovalModal('${event.id}')">
+                                    Review
+                                </button>
+                            </td>
+                        </tr>
+                    `).join('')}
+                </tbody>
+            </table>
+        `;
+    } catch (error) {
+        console.error('Error loading pending events:', error);
+        container.innerHTML = '<div class="error">Failed to load pending requests</div>';
+    }
+}
+
+function openApprovalModal(id) {
+    selectedApprovalEventId = id;
+    const event = pendingEvents.find(e => e.id === id);
+
+    if (!event) return;
+
+    document.getElementById('approvalModalTitle').textContent = `Review Event Request: ${event.title}`;
+    document.getElementById('approvalModalBody').innerHTML = `
+        <p><strong>Submitted By:</strong> ${event.publisherId}</p>
+        <p><strong>Title:</strong> ${event.title}</p>
+        <p><strong>Type:</strong> ${event.type}</p>
+        <p><strong>Date:</strong> ${event.date}</p>
+        <p><strong>Venue:</strong> ${event.venue}</p>
+        <p><strong>Cost:</strong> £${event.cost}</p>
+        <p><strong>Max Participants:</strong> ${event.maxParticipants}</p>
+        <p><strong>Description:</strong> ${event.description || 'No description'}</p>
+        <hr>
+        <p><strong>Weather:</strong> ${event.weatherDescription || 'N/A'}</p>
+        <p><strong>Temperature:</strong> ${event.temperature !== null && event.temperature !== undefined ? event.temperature + ' °C' : 'N/A'}</p>
+        <p><strong>Geo Place:</strong> ${event.geoName || 'N/A'}</p>
+        <p><strong>Country:</strong> ${event.geoCountry || 'N/A'}</p>
+        <p><strong>Coordinates:</strong> ${event.geoLat !== null && event.geoLng !== null ? event.geoLat + ', ' + event.geoLng : 'N/A'}</p>
+    `;
+
+    document.getElementById('approveBtn').onclick = approveSelectedEvent;
+    document.getElementById('rejectBtn').onclick = rejectSelectedEvent;
+
+    document.getElementById('approvalModal').style.display = 'block';
+}
+
+function closeApprovalModal() {
+    selectedApprovalEventId = null;
+    document.getElementById('approvalModal').style.display = 'none';
+}
+
+async function approveSelectedEvent() {
+    if (!selectedApprovalEventId) return;
+
+    const comment = prompt("Approval comment:", "Approved by admin");
+
+    try {
+        await client.approveEvent(selectedApprovalEventId, comment || "Approved by admin");
+        alert('Event approved successfully');
+        closeApprovalModal();
+        await loadPendingEvents();
+        await loadAllData();
+    } catch (error) {
+        alert('Failed to approve event: ' + error.message);
+    }
+}
+
+async function rejectSelectedEvent() {
+    if (!selectedApprovalEventId) return;
+
+    const reason = prompt("Enter rejection reason:");
+    if (!reason) {
+        alert("Rejection reason is required");
+        return;
+    }
+
+    try {
+        await client.rejectEvent(selectedApprovalEventId, reason);
+        alert('Event rejected successfully');
+        closeApprovalModal();
+        await loadPendingEvents();
+        await loadAllData();
+    } catch (error) {
+        alert('Failed to reject event: ' + error.message);
+    }
+}
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'index.html';
+        }
+
+        window.onclick = function(event) {
+    const eventModal = document.getElementById('eventModal');
+    const approvalModal = document.getElementById('approvalModal');
+
+    if (event.target === eventModal) {
+        closeEventModal();
+    }
+
+    if (event.target === approvalModal) {
+        closeApprovalModal();
+    }
+}
+    </script>
+</body>
+</html>
+

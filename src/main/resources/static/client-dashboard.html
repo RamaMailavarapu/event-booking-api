@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<!--
+Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+Click nbfs://nbhost/SystemFileSystem/Templates/Other/html.html to edit this template
+-->
+
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Client Dashboard - Event Management</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <h1>Event Management</h1>
+            <div class="nav-right">
+                <span id="username-display"></span>
+                <button onclick="logout()" class="btn btn-secondary">Logout</button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container">
+    <div class="page-header">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; width:100%;">
+        <h2>Available Events</h2>
+        <button class="btn btn-success" type="button" onclick="openSubmitModal()">
+            + Submit Event
+        </button>
+    </div>
+
+    <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="Search events..." class="search-input">
+        <select id="typeFilter" class="filter-select">
+            <option value="">All Types</option>
+            <option value="Workshop">Workshop</option>
+            <option value="Conference">Conference</option>
+            <option value="Meetup">Meetup</option>
+            <option value="Webinar">Webinar</option>
+        </select>
+    </div>
+</div>
+
+    <div id="eventsContainer" class="events-grid">
+        <div class="loading">Loading events...</div>
+    </div>
+        
+    <div style="margin-top: 40px;">
+    <h2>My Registered Events</h2>
+    <div id="registeredEventsContainer" class="events-grid">
+        <div class="loading">Loading registered events...</div>
+    </div>
+    </div>
+    <div style="margin-top: 40px;">
+        <h2>My Submitted Event Requests</h2>
+        <div id="mySubmissionsContainer" class="events-grid">
+            <div class="loading">Loading submissions...</div>
+        </div>
+    </div>
+    </div>
+
+    <div id="eventModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeModal()">&times;</span>
+        <h2 id="modalTitle"></h2>
+        <div id="modalBody"></div>
+        <button id="registerBtn" onclick="registerEvent()" class="btn btn-primary">Register Now</button>
+    </div>
+</div>
+    
+    <div id="ratingModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeRatingModal()">&times;</span>
+        <h2>Rate Event</h2>
+        <form id="ratingForm">
+            <div class="form-group">
+                <label for="ratingValue">Rating (1-5):</label>
+                <select id="ratingValue" required>
+                    <option value="">Select rating</option>
+                    <option value="1">1 - Poor</option>
+                    <option value="2">2 - Fair</option>
+                    <option value="3">3 - Good</option>
+                    <option value="4">4 - Very Good</option>
+                    <option value="5">5 - Excellent</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="ratingComment">Comment:</label>
+                <textarea id="ratingComment" rows="4"></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Submit Rating</button>
+        </form>
+    </div>
+</div>
+    
+    <div id="skiddleModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeSkiddleModal()">&times;</span>
+        <h2>Nearby Public Events</h2>
+        <div id="skiddleResults">Loading...</div>
+    </div>
+</div>
+    
+    <div id="submitModal" class="modal">
+    <div class="modal-content">
+        <span class="close" onclick="closeSubmitModal()">&times;</span>
+        <h2>Submit Event Request</h2>
+
+        <div class="form-group">
+            <label for="sTitle">Title:</label>
+            <input id="sTitle" type="text">
+        </div>
+
+        <div class="form-group">
+            <label for="sType">Type:</label>
+            <input id="sType" type="text">
+        </div>
+
+        <div class="form-group">
+            <label for="sDate">Date:</label>
+            <input id="sDate" type="date">
+        </div>
+
+        <div class="form-group">
+            <label for="sVenue">Venue:</label>
+            <input id="sVenue" type="text">
+        </div>
+
+        <div class="form-group">
+            <label for="sCost">Cost:</label>
+            <input id="sCost" type="number" step="0.01">
+        </div>
+
+        <div class="form-group">
+            <label for="sMax">Max Participants:</label>
+            <input id="sMax" type="number">
+        </div>
+
+        <div class="form-group">
+            <label for="sDesc">Description:</label>
+            <textarea id="sDesc"></textarea>
+        </div>
+
+        <button class="btn btn-success" type="button" onclick="submitEvent()">Submit for Approval</button>
+    </div>
+</div>
+
+   <script src="api-client.js"></script>
+<script>
+    const API_BASE_URL = '';
+    let client;
+    let selectedEventId = null;
+    let selectedRatingEventId = null;
+    let events = [];
+    let registeredEvents = [];
+    let mySubmittedEvents = [];
+    let currentUsername = '';
+
+    document.addEventListener('DOMContentLoaded', async () => {
+        const token = localStorage.getItem('token');
+        const username = localStorage.getItem('username');
+        const role = localStorage.getItem('role');
+
+        if (!token || role !== 'CLIENT') {
+            alert('Please login as a CLIENT user to access the client dashboard.');
+            window.location.href = 'index.html';
+            return;
+        }
+
+        currentUsername = username;
+        document.getElementById('username-display').textContent = `Welcome, ${username}`;
+        client = new EventApiClient({ baseUrl: API_BASE_URL });
+
+        await loadEvents();
+        await loadRegisteredEvents();
+        await loadMySubmissions();
+
+        document.getElementById('searchInput').addEventListener('input', filterEvents);
+        document.getElementById('typeFilter').addEventListener('change', filterEvents);
+        document.getElementById('ratingForm').addEventListener('submit', submitRating);
+    });
+
+    async function loadEvents() {
+    try {
+        events = await client.getAllEvents(currentUsername);
+        displayEvents(events);
+    } catch (error) {
+        console.error('Failed to load events:', error);
+        document.getElementById('eventsContainer').innerHTML =
+            '<div class="error">Failed to load events</div>';
+    }
+}
+
+    async function loadRegisteredEvents() {
+        try {
+            registeredEvents = await client.getRegisteredEvents(currentUsername);
+            displayRegisteredEvents(registeredEvents);
+        } catch (error) {
+            console.error('Failed to load registered events:', error);
+            document.getElementById('registeredEventsContainer').innerHTML =
+                '<div class="error">Failed to load registered events</div>';
+        }
+    }
+    
+    let mySubmissions = [];
+
+async function loadMySubmissions() {
+    try {
+        mySubmissions = await client.getMySubmittedEvents(currentUsername);
+        displayMySubmissions(mySubmissions);
+    } catch (e) {
+        console.error(e);
+        document.getElementById("mySubmissionsContainer").innerHTML =
+            "<div class='error'>Failed to load submissions</div>";
+    }
+}
+
+function displayMySubmissions(list) {
+
+    const c = document.getElementById("mySubmissionsContainer");
+
+    if (!list || list.length === 0) {
+        c.innerHTML = "<div class='no-data'>No submissions</div>";
+        return;
+    }
+
+    c.innerHTML = list.map(e => `
+        <div class="event-card">
+            <h3>${e.title}</h3>
+            <p>Date: ${e.date}</p>
+            <p>Venue: ${e.venue}</p>
+
+            <p><strong>Status:</strong>
+                ${e.approvalStatus === 'PENDING'
+                    ? '<span style="color:orange">Pending Approval</span>'
+                    : e.approvalStatus === 'APPROVED'
+                        ? '<span style="color:green">Approved</span>'
+                        : '<span style="color:red">Rejected</span>'}
+            </p>
+
+            <p>${e.approvalComment || ''}</p>
+        </div>
+    `).join('');
+}
+
+    function displayEvents(eventsToShow) {
+    const container = document.getElementById('eventsContainer');
+
+    if (!eventsToShow || eventsToShow.length === 0) {
+        container.innerHTML = '<div class="no-data">No events available</div>';
+        return;
+    }
+
+    container.innerHTML = eventsToShow.map(event => {
+        const alreadyRegistered =
+            event.registeredUsernames &&
+            event.registeredUsernames.includes(currentUsername);
+
+        const isFull = (event.registeredParticipants || 0) >= event.maxParticipants;
+        const today = new Date().toISOString().split('T')[0];
+        const isCompleted = event.date < today;
+
+        let actionButton = '';
+
+        if (isCompleted) {
+            actionButton = `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Event Completed
+                </button>
+            `;
+        } else if (alreadyRegistered) {
+            actionButton = `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Already Registered
+                </button>
+            `;
+        } else if (isFull) {
+            actionButton = `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Event Full
+                </button>
+            `;
+        } else {
+            actionButton = `
+                <button class="btn btn-success" type="button"
+                    onclick='registerDirect(${JSON.stringify(event.id)})'>
+                    Register
+                </button>
+            `;
+        }
+
+        return `
+            <div class="event-card">
+                <h3>${event.title}</h3>
+                <p class="type">${event.type}</p>
+                <p><strong>Date:</strong> ${event.date}</p>
+                <p><strong>Venue:</strong> ${event.venue}</p>
+                <p><strong>Cost:</strong> £${event.cost}</p>
+                <p><strong>Attendees:</strong> ${event.registeredParticipants || 0}/${event.maxParticipants}</p>
+                <p><strong>Weather:</strong> ${event.weatherDescription || 'N/A'}</p>
+                <p><strong>Temperature:</strong> ${event.temperature !== null && event.temperature !== undefined ? event.temperature + ' °C' : 'N/A'}</p>
+                <p><strong>Rating:</strong> ${event.averageRating && event.averageRating > 0 ? event.averageRating.toFixed(1) : 'No ratings yet'} (${event.ratingCount || 0})</p>
+
+                <div style="margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button class="btn btn-primary" type="button"
+                        onclick='openModal(
+                                ${JSON.stringify(event.id)},
+                                ${JSON.stringify(event.title)},
+                                ${JSON.stringify(event.description || '')},
+                                ${JSON.stringify(event.type)},
+                                ${JSON.stringify(event.date)},
+                                ${JSON.stringify(event.venue)},
+                                ${event.cost},
+                                ${event.registeredParticipants || 0},
+                                ${event.maxParticipants},
+                                ${JSON.stringify(event.weatherDescription || 'Weather unavailable')},
+                                ${event.temperature !== null && event.temperature !== undefined ? event.temperature : 'null'},
+                                ${JSON.stringify(event.weatherCity || event.venue)},
+                                ${JSON.stringify(event.geoName || event.venue)},
+                                ${JSON.stringify(event.geoCountry || '')},
+                                ${event.geoLat !== null && event.geoLat !== undefined ? event.geoLat : 'null'},
+                                ${event.geoLng !== null && event.geoLng !== undefined ? event.geoLng : 'null'},
+                                ${JSON.stringify(event.nearbyPlaceSummary || 'Location info unavailable')}
+                        )'>
+                        View Details
+                    </button>
+
+                    ${actionButton}
+
+                    <button class="btn btn-small" type="button"
+                        onclick='showNearbyEvents(${JSON.stringify(event.venue)})'>
+                        Nearby Real Events
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+    function displayRegisteredEvents(eventsToShow) {
+    const container = document.getElementById('registeredEventsContainer');
+
+    if (!eventsToShow || eventsToShow.length === 0) {
+        container.innerHTML = '<div class="no-data">You have not registered for any events yet</div>';
+        return;
+    }
+
+    container.innerHTML = eventsToShow.map(event => {
+        const today = new Date().toISOString().split('T')[0];
+        const isCompleted = event.date < today;
+
+        let reviewButton = '';
+
+        if (event.reviewSubmitted) {
+            reviewButton = `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Review Submitted
+                </button>
+            `;
+        } else if (!event.reviewAllowed) {
+            reviewButton = `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Review After Event
+                </button>
+            `;
+        } else {
+            reviewButton = `
+                <button class="btn btn-primary" type="button"
+                    onclick='openRatingModal(${JSON.stringify(event.id)})'>
+                    Rate Event
+                </button>
+            `;
+        }
+
+        const unregisterButton = isCompleted
+            ? `
+                <button class="btn btn-secondary" type="button" disabled>
+                    Event Completed
+                </button>
+              `
+            : `
+                <button class="btn btn-danger" type="button"
+                    onclick='unregisterDirect(${JSON.stringify(event.id)})'>
+                    Unregister
+                </button>
+              `;
+
+        return `
+            <div class="event-card">
+                <h3>${event.title}</h3>
+                <p class="type">${event.type}</p>
+                <p><strong>Date:</strong> ${event.date}</p>
+                <p><strong>Venue:</strong> ${event.venue}</p>
+                <p><strong>Cost:</strong> £${event.cost}</p>
+                <p><strong>Weather:</strong> ${event.weatherDescription || 'N/A'}</p>
+                <p><strong>Temperature:</strong> ${event.temperature !== null && event.temperature !== undefined ? event.temperature + ' °C' : 'N/A'}</p>
+                <p><strong>Rating:</strong> ${event.averageRating && event.averageRating > 0 ? event.averageRating.toFixed(1) : 'No ratings yet'} (${event.ratingCount || 0})</p>
+
+                <div style="margin-top: 15px; display: flex; gap: 10px; flex-wrap:wrap;">
+                    ${unregisterButton}
+                    ${reviewButton}
+                    <button class="btn btn-secondary" type="button"
+                        onclick='showNearbyEvents(${JSON.stringify(event.venue)})'>
+                        Nearby Real Events
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+    function filterEvents() {
+        const search = document.getElementById('searchInput').value.toLowerCase();
+        const typeFilter = document.getElementById('typeFilter').value.toLowerCase();
+
+        const filtered = events.filter(event => {
+            const matchesSearch =
+                event.title.toLowerCase().includes(search) ||
+                event.venue.toLowerCase().includes(search);
+
+            const matchesType =
+                !typeFilter || event.type.toLowerCase() === typeFilter;
+
+            return matchesSearch && matchesType;
+        });
+
+        displayEvents(filtered);
+    }
+
+    function openModal(id, title, description, type, date, venue, cost, registered, max, weatherDescription, temperature, weatherCity, geoName, geoCountry, geoLat, geoLng, nearbyPlaceSummary) {
+    selectedEventId = id;
+
+    const event = events.find(e => e.id === id);
+    const alreadyRegistered =
+        event &&
+        event.registeredUsernames &&
+        event.registeredUsernames.includes(currentUsername);
+
+    const isFull = registered >= max;
+    const today = new Date().toISOString().split('T')[0];
+    const isCompleted = date < today;
+
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = `
+        <p><strong>Type:</strong> ${type}</p>
+        <p><strong>Date:</strong> ${date}</p>
+        <p><strong>Venue:</strong> ${venue}</p>
+        <p><strong>Cost:</strong> £${cost}</p>
+        <p><strong>Description:</strong> ${description}</p>
+        <p><strong>Available Spots:</strong> ${max - registered} / ${max}</p>
+        <hr>
+        <p><strong>Weather city:</strong> ${weatherCity}</p>
+        <p><strong>Weather:</strong> ${weatherDescription}</p>
+        <p><strong>Temperature:</strong> ${temperature !== null && temperature !== 'null' ? temperature + ' °C' : 'N/A'}</p>
+        <hr>
+        <p><strong>GeoNames Place:</strong> ${geoName || 'N/A'}</p>
+        <p><strong>Country:</strong> ${geoCountry || 'N/A'}</p>
+        <p><strong>Coordinates:</strong> ${geoLat !== null && geoLng !== null ? geoLat + ', ' + geoLng : 'N/A'}</p>
+        ${
+            geoLat !== null && geoLng !== null
+                ? `<p><button class="btn btn-secondary" type="button" onclick="viewMap(${geoLat}, ${geoLng})">View on Map</button></p>`
+                : ''
+        }
+        <p><strong>Nearby Place Info:</strong> ${nearbyPlaceSummary || 'N/A'}</p>
+    `;
+
+    const registerButton = document.getElementById('registerBtn');
+
+    if (isCompleted) {
+        registerButton.textContent = 'Event Completed';
+        registerButton.className = 'btn btn-secondary';
+        registerButton.disabled = true;
+        registerButton.onclick = null;
+    } else if (alreadyRegistered) {
+        registerButton.textContent = 'Already Registered';
+        registerButton.className = 'btn btn-secondary';
+        registerButton.disabled = true;
+        registerButton.onclick = null;
+    } else if (isFull) {
+        registerButton.textContent = 'Event Full';
+        registerButton.className = 'btn btn-secondary';
+        registerButton.disabled = true;
+        registerButton.onclick = null;
+    } else {
+        registerButton.textContent = 'Register Now';
+        registerButton.disabled = false;
+        registerButton.className = 'btn btn-success';
+        registerButton.onclick = function () {
+            registerEvent();
+        };
+    }
+
+    document.getElementById('eventModal').style.display = 'block';
+}
+
+    function closeModal() {
+    const registerButton = document.getElementById('registerBtn');
+
+    if (registerButton) {
+        registerButton.textContent = 'Register Now';
+        registerButton.disabled = false;
+        registerButton.className = 'btn btn-success';
+        registerButton.onclick = function () {
+            registerEvent();
+        };
+    }
+
+    document.getElementById('eventModal').style.display = 'none';
+}
+
+    async function registerEvent() {
+        if (!selectedEventId) {
+            alert('No event selected');
+            return;
+        }
+
+        try {
+            await client.registerForEvent(selectedEventId, currentUsername);
+            alert('Successfully registered for the event!');
+            closeModal();
+            await loadEvents();
+            await loadRegisteredEvents();
+        } catch (error) {
+            console.error('Registration failed:', error);
+            alert('Registration failed: ' + error.message);
+        }
+    }
+
+    async function registerDirect(eventId) {
+        try {
+            await client.registerForEvent(eventId, currentUsername);
+            alert('Successfully registered for the event!');
+            await loadEvents();
+            await loadRegisteredEvents();
+        } catch (error) {
+            console.error('Registration failed:', error);
+            alert('Registration failed: ' + error.message);
+        }
+    }
+    
+    async function unregisterDirect(eventId) {
+    try {
+        await client.unregisterFromEvent(eventId, currentUsername);
+        alert('Successfully unregistered from the event!');
+        await loadEvents();
+        await loadRegisteredEvents();
+        closeModal();
+    } catch (error) {
+        console.error('Unregister failed:', error);
+        alert('Unregister failed: ' + error.message);
+    }
+}
+
+    function openRatingModal(eventId) {
+    selectedRatingEventId = eventId;
+    document.getElementById('ratingForm').reset();
+    document.getElementById('ratingModal').style.display = 'block';
+    }
+
+    function closeRatingModal() {
+    selectedRatingEventId = null;
+    document.getElementById('ratingModal').style.display = 'none';
+    }
+
+    async function submitRating(e) {
+    e.preventDefault();
+
+    try {
+        const rating = parseInt(document.getElementById('ratingValue').value);
+        const comment = document.getElementById('ratingComment').value;
+
+        await client.rateEvent(selectedRatingEventId, currentUsername, rating, comment);
+
+        alert('Rating submitted successfully!');
+        closeRatingModal();
+        await loadEvents();
+        await loadRegisteredEvents();
+    } catch (error) {
+        console.error('Rating failed:', error);
+        alert('Rating failed: ' + error.message);
+    }
+}
+
+    async function showNearbyEvents(city) {
+    document.getElementById("skiddleModal").style.display = "block";
+    document.getElementById("skiddleResults").innerHTML = "Loading nearby public events...";
+
+    try {
+        const response = await fetch(`/api/skiddle/events?city=${encodeURIComponent(city)}`);
+        const data = await response.json();
+
+        console.log("Skiddle response:", data);
+
+        let items = [];
+
+        if (Array.isArray(data.results)) {
+            items = data.results;
+        } else if (Array.isArray(data.events)) {
+            items = data.events;
+        } else if (data.results && Array.isArray(data.results.results)) {
+            items = data.results.results;
+        }
+
+        let html = "";
+
+        if (items.length > 0) {
+            items.slice(0, 5).forEach(item => {
+                html += `
+                    <div class="event-card" style="margin-bottom: 15px;">
+                        <h3>${item.eventname || item.name || 'Untitled Event'}</h3>
+                        <p><strong>Venue:</strong> ${
+                            item.venue && item.venue.name
+                                ? item.venue.name
+                                : (item.venue || 'N/A')
+                        }</p>
+                        <p><strong>Date:</strong> ${item.date || item.startdate || 'N/A'}</p>
+                        <p><a href="${item.link || '#'}" target="_blank">Open in Skiddle</a></p>
+                    </div>
+                `;
+            });
+        } else {
+            html = "<p>No nearby public events found.</p>";
+        }
+
+        document.getElementById("skiddleResults").innerHTML = html;
+    } catch (error) {
+        console.error("Skiddle error:", error);
+        document.getElementById("skiddleResults").innerHTML = "<p>Error loading nearby public events.</p>";
+    }
+}
+
+function closeSkiddleModal() {
+    document.getElementById("skiddleModal").style.display = "none";
+}
+
+function viewMap(lat, lng) {
+    if (lat === null || lng === null || lat === undefined || lng === undefined) {
+        alert("Location not available");
+        return;
+    }
+
+    window.open(`https://www.google.com/maps?q=${lat},${lng}`, '_blank');
+}
+
+async function loadMySubmittedEvents() {
+    try {
+        mySubmittedEvents = await client.getMySubmittedEvents(currentUsername);
+        displayMySubmittedEvents(mySubmittedEvents);
+    } catch (error) {
+        console.error('Failed to load submitted events:', error);
+        document.getElementById('mySubmissionsContainer').innerHTML =
+            '<div class="error">Failed to load submitted event requests</div>';
+    }
+}
+
+function displayMySubmittedEvents(eventsToShow) {
+    const container = document.getElementById('mySubmissionsContainer');
+
+    if (!eventsToShow || eventsToShow.length === 0) {
+        container.innerHTML = '<div class="no-data">You have not submitted any event requests yet</div>';
+        return;
+    }
+
+    container.innerHTML = eventsToShow.map(event => `
+        <div class="event-card">
+            <h3>${event.title}</h3>
+            <p class="type">${event.type}</p>
+            <p><strong>Date:</strong> ${event.date}</p>
+            <p><strong>Venue:</strong> ${event.venue}</p>
+            <p><strong>Cost:</strong> £${event.cost}</p>
+            <p><strong>Status:</strong> ${event.approvalStatus || 'APPROVED'}</p>
+            <p><strong>Admin Comment:</strong> ${event.approvalComment || 'No comment'}</p>
+        </div>
+    `).join('');
+}
+
+function openSubmitModal() {
+    document.getElementById('submitModal').style.display = 'block';
+}
+
+function closeSubmitModal() {
+    document.getElementById('submitModal').style.display = 'none';
+}
+
+async function submitEvent() {
+    const data = {
+        publisherId: currentUsername,
+        title: document.getElementById('sTitle').value,
+        type: document.getElementById('sType').value,
+        date: document.getElementById('sDate').value,
+        venue: document.getElementById('sVenue').value,
+        cost: parseFloat(document.getElementById('sCost').value),
+        maxParticipants: parseInt(document.getElementById('sMax').value),
+        description: document.getElementById('sDesc').value
+    };
+
+    try {
+        await client.submitEventRequest(data);
+        alert('Event submitted for admin approval');
+        closeSubmitModal();
+        await loadMySubmittedEvents();
+    } catch (error) {
+        console.error('Submit failed:', error);
+        alert('Failed to submit event: ' + error.message);
+    }
+}
+
+    function logout() {
+        localStorage.clear();
+        window.location.href = 'index.html';
+    }
+
+    window.onclick = function(event) {
+    const eventModal = document.getElementById('eventModal');
+    const ratingModal = document.getElementById('ratingModal');
+    const skiddleModal = document.getElementById('skiddleModal');
+    const submitModal = document.getElementById('submitModal');
+
+    if (event.target === eventModal) {
+        closeModal();
+    }
+
+    if (event.target === ratingModal) {
+        closeRatingModal();
+    }
+
+    if (event.target === skiddleModal) {
+        closeSkiddleModal();
+    }
+
+    if (event.target === submitModal) {
+        closeSubmitModal();
+    }
+}
+
+</script>
